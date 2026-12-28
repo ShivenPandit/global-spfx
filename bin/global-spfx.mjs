@@ -73,6 +73,12 @@ function toKebabCase(raw) {
     .toLowerCase();
 }
 
+function getEffectiveStoreDir() {
+  return process.env.PNPM_CONFIG_STORE_DIR
+    ? path.resolve(process.env.PNPM_CONFIG_STORE_DIR)
+    : SHARED_STORE_DIR;
+}
+
 function getDriveRoot(p) {
   const resolved = path.resolve(p);
   if (IS_WIN) {
@@ -83,7 +89,7 @@ function getDriveRoot(p) {
 }
 
 function warnIfCrossDrive(targetPath) {
-  const storeDrive = getDriveRoot(SHARED_STORE_DIR);
+  const storeDrive = getDriveRoot(getEffectiveStoreDir());
   const targetDrive = getDriveRoot(targetPath);
   if (storeDrive && targetDrive && storeDrive !== targetDrive) {
     logWarn(
@@ -131,10 +137,19 @@ function parseFlags(args) {
     else if (arg === "--force") flags.force = true;
     else if (arg === "--yes" || arg === "-y") flags.yes = true;
     else if (arg === "--no-install") flags.noInstall = true;
-    else if (arg === "--template" && args[i + 1]) {
-      flags.template = args[++i];
+    else if (arg === "--template") {
+      const next = args[i + 1];
+      if (!next || next.startsWith("-")) {
+        throw new Error('Option "--template" requires a template ID (e.g. --template spfx-1.24.2).');
+      }
+      flags.template = next;
+      i++;
     } else if (arg.startsWith("--template=")) {
-      flags.template = arg.slice("--template=".length);
+      const val = arg.slice("--template=".length);
+      if (!val) {
+        throw new Error('Option "--template=" requires a template ID (e.g. --template=spfx-1.24.2).');
+      }
+      flags.template = val;
     } else if (!arg.startsWith("-")) {
       positional.push(arg);
     } else {
@@ -382,12 +397,39 @@ function assertInSpfxProject(cwd) {
 
 // ─── Commands ─────────────────────────────────────────────────────────────────
 
+const WINDOWS_RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
+function validateProjectName(rawName) {
+  if (!rawName || typeof rawName !== "string") {
+    return "Project name is required. Usage: global-spfx create <ProjectName> [options]";
+  }
+  if (rawName !== rawName.trim() || rawName.endsWith(".")) {
+    return `Invalid project name "${rawName}": cannot start/end with whitespace or end with a dot.`;
+  }
+  if (rawName === "." || rawName === ".." || path.isAbsolute(rawName)) {
+    return `Invalid project name "${rawName}": must be a folder name, not a path.`;
+  }
+  if (/[\\/<>:"|?*\x00-\x1f]/.test(rawName)) {
+    return `Invalid project name "${rawName}": contains illegal path or filename characters.`;
+  }
+  if (WINDOWS_RESERVED_NAMES.test(rawName)) {
+    return `Invalid project name "${rawName}": is a reserved Windows device name.`;
+  }
+  return null;
+}
+
 async function cmdCreate(rawArgs) {
   const { flags, positional } = parseFlags(rawArgs);
+  if (positional.length > 1) {
+    logErr(`Unexpected extra argument(s): ${positional.slice(1).join(", ")}`);
+    logErr("Usage: global-spfx create <ProjectName> [options]");
+    process.exit(1);
+  }
   const rawName = positional[0];
 
-  if (!rawName) {
-    logErr("Project name is required. Usage: global-spfx create <ProjectName> [options]");
+  const nameError = validateProjectName(rawName);
+  if (nameError) {
+    logErr(nameError);
     process.exit(1);
   }
 
@@ -405,7 +447,12 @@ async function cmdCreate(rawArgs) {
     process.exit(1);
   }
 
-  const targetDir = path.resolve(process.cwd(), rawName);
+  const cwdResolved = path.resolve(process.cwd());
+  const targetDir = path.resolve(cwdResolved, rawName);
+  if (path.dirname(targetDir) !== cwdResolved) {
+    logErr(`Refusing to scaffold outside current directory: ${targetDir}`);
+    process.exit(1);
+  }
   if (fs.existsSync(targetDir)) {
     logErr(`Target directory already exists: ${targetDir}`);
     logErr("Refusing to overwrite an existing directory.");
@@ -510,30 +557,32 @@ async function cmdCreate(rawArgs) {
 
   if (!flags.noInstall) {
     console.log("");
+    const activeStoreDir = getEffectiveStoreDir();
     const installArgs = flags.offline ? ["install", "--offline"] : ["install"];
     if (flags.offline) {
-      logInfo(`Installing dependencies OFFLINE from cache (${SHARED_STORE_DIR})...`);
+      logInfo(`Installing dependencies OFFLINE from cache (${activeStoreDir})...`);
     } else {
-      logInfo(`Installing dependencies with pnpm (shared store: ${SHARED_STORE_DIR})...`);
+      logInfo(`Installing dependencies with pnpm (shared store: ${activeStoreDir})...`);
     }
 
-    const status = runSync(PNPM_CMD, installArgs, targetDir);
+    const status = runSync(PNPM_CMD, installArgs, targetDir, {
+      PNPM_CONFIG_STORE_DIR: activeStoreDir
+    });
     if (status !== 0) {
       if (flags.offline) {
         logErr(
-          `Offline install failed (exit code ${status}). One or more packages are missing from ${SHARED_STORE_DIR}.`
+          `Offline install failed (exit code ${status}). One or more packages are missing from ${activeStoreDir}.`
         );
         logInfo(
           `No packages were downloaded. Connect to the internet and run: cd "${rawName}" && global-spfx install`
         );
-        process.exit(status);
+      } else {
+        logErr(`Dependency installation failed (exit code ${status}). Project was scaffolded, but is NOT ready yet.`);
+        logInfo(`Retry after fixing the error above: cd "${rawName}" && global-spfx install`);
       }
-      logWarn(
-        `pnpm install exited with code ${status}. You can retry with: cd "${rawName}" && global-spfx install`
-      );
-    } else {
-      logOk(flags.offline ? "Offline install succeeded from cache." : "Dependencies installed.");
+      process.exit(status);
     }
+    logOk(flags.offline ? "Offline install succeeded from cache." : "Dependencies installed.");
   }
 
   console.log("");
@@ -660,10 +709,10 @@ function cmdClean() {
     "node_modules",
     "temp",
     "lib",
+    "lib-commonjs",
     "dist",
     "release",
-    "sharepoint",
-    "solution",
+    path.join("sharepoint", "solution"),
     "jest-output",
     ".heft",
     path.join("src", "tailwind.generated.css")
@@ -691,8 +740,11 @@ function cmdInstall() {
   assertInSpfxProject(cwd);
   warnIfCrossDrive(cwd);
 
-  logInfo(`Running pnpm install (shared store: ${SHARED_STORE_DIR})...`);
-  const status = runSync(PNPM_CMD, ["install"], cwd);
+  const activeStoreDir = getEffectiveStoreDir();
+  logInfo(`Running pnpm install (shared store: ${activeStoreDir})...`);
+  const status = runSync(PNPM_CMD, ["install"], cwd, {
+    PNPM_CONFIG_STORE_DIR: activeStoreDir
+  });
   if (status !== 0) {
     logErr(`pnpm install failed with exit code ${status}.`);
     process.exit(status);
@@ -768,6 +820,11 @@ function cmdDoctor() {
 
 function cmdAdd(rawArgs) {
   const { flags, positional } = parseFlags(rawArgs);
+  if (positional.length > 1) {
+    logErr(`Unexpected extra argument(s): ${positional.slice(1).join(", ")}`);
+    console.log("  Usage: global-spfx add common-services [--dry-run] [--force]");
+    process.exit(1);
+  }
   const feature = positional[0];
 
   if (feature !== "common-services") {
@@ -890,6 +947,8 @@ ${c.bold}Global Flags:${c.reset}
 async function main() {
   const args = process.argv.slice(2);
   const cmd = args[0];
+  const invokedBin = path.basename(process.argv[1] || "").toLowerCase();
+  const isCreateAlias = invokedBin.includes("create-global-spfx");
 
   if (!cmd || cmd === "--help" || cmd === "-h" || cmd === "help") {
     showHelp();
@@ -897,6 +956,12 @@ async function main() {
   }
   if (cmd === "--version" || cmd === "-v" || cmd === "version") {
     console.log(CLI_VERSION);
+    return;
+  }
+
+  // Support `npx create-global-spfx <ProjectName> [options]`
+  if (isCreateAlias && cmd !== "create" && !cmd.startsWith("-")) {
+    await cmdCreate(args);
     return;
   }
 
