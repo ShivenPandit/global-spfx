@@ -1,0 +1,25 @@
+{
+  "id": "spfx-1.22.2",
+  "displayName": "SPFx 1.22.2 (React 17, Heft 1.1.2, Tailwind CSS 3)",
+  "spfxVersion": "1.22.2",
+  "reactVersion": "17.0.1",
+  "typescriptVersion": "5.8.3",
+  "heftVersion": "1.1.2",
+  "nodeEngine": ">=22.14.0",
+  "optionalFeatures": {
+    "pnp": {
+      "label": "Include PnPjs (@pnp/sp) SharePoint helper?",
+      "dependencies": {
+        "@pnp/sp": "4.23.0",
+        "@pnp/logging": "4.23.0",
+        "@pnp/queryable": "4.23.0"
+      }
+    },
+    "hideChrome": {
+      "label": "Hide native SharePoint header and navigation chrome?"
+    },
+    "fullscreen": {
+      "label": "Enable fullscreen canvas mode for the web part?"
+    }
+  }
+}

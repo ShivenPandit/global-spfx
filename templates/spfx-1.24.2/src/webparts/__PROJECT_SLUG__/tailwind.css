@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Keep Fluent UI dialogs, dropdowns, callouts, and People Picker portals clean */
+.ms-Layer,
+.ms-Layer--fixed,
+.ms-Layer-content,
+.ms-Callout-container,
+.ms-Callout {
+  background: transparent;
+}
+.ms-Callout-main {
+  background-color: #ffffff;
+}

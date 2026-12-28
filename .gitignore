@@ -1,0 +1,36 @@
+# Shared dependency store & node_modules
+pnpm-store/
+node_modules/
+
+# Build & packaging outputs
+lib/
+lib-commonjs/
+dist/
+temp/
+release/
+sharepoint/
+solution/
+jest-output/
+.heft/
+
+# Generated Tailwind CSS
+src/tailwind.generated.css
+
+# Backups & logs
+.global-spfx-backup/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.local
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pfx
+*.pem
+*.key

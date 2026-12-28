@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+lib/
+dist/
+temp/
+release/
+sharepoint/
+solution/
+jest-output/
+.heft/
+
+# Generated Tailwind CSS
+src/tailwind.generated.css
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+*.local
+
+# Secrets / environment
+.env
+.env.*
+!.env.example

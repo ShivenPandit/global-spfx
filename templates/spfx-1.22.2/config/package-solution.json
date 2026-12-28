@@ -1,0 +1,40 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/spfx-build/package-solution.schema.json",
+  "solution": {
+    "name": "__PROJECT_SLUG__-client-side-solution",
+    "id": "__SOLUTION_ID__",
+    "version": "1.0.0.0",
+    "includeClientSideAssets": true,
+    "skipFeatureDeployment": true,
+    "isDomainIsolated": false,
+    "developer": {
+      "name": "",
+      "websiteUrl": "",
+      "privacyUrl": "",
+      "termsOfUseUrl": "",
+      "mpnId": "Undefined-1.22.2"
+    },
+    "metadata": {
+      "shortDescription": {
+        "default": "__PROJECT_TITLE__ SPFx solution"
+      },
+      "longDescription": {
+        "default": "__PROJECT_TITLE__ SharePoint Framework web part solution"
+      },
+      "screenshotPaths": [],
+      "videoUrl": "",
+      "categories": []
+    },
+    "features": [
+      {
+        "title": "__PROJECT_TITLE__ Feature",
+        "description": "The feature that activates elements of the __PROJECT_TITLE__ solution.",
+        "id": "__FEATURE_ID__",
+        "version": "1.0.0.0"
+      }
+    ]
+  },
+  "paths": {
+    "zippedPackage": "solution/__PROJECT_SLUG__.sppkg"
+  }
+}

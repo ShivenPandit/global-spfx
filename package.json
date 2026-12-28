@@ -1,0 +1,36 @@
+{
+  "name": "create-global-spfx",
+  "version": "2.0.0",
+  "description": "Lightweight, storage-efficient SharePoint Framework CLI with Tailwind CSS, enterprise portal templates and reusable SharePoint services.",
+  "type": "module",
+  "bin": {
+    "global-spfx": "./bin/global-spfx.mjs",
+    "create-global-spfx": "./bin/global-spfx.mjs"
+  },
+  "files": [
+    "bin/",
+    "templates/",
+    "install.ps1",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "keywords": [
+    "spfx",
+    "sharepoint",
+    "sharepoint-framework",
+    "tailwind",
+    "tailwindcss",
+    "pnpm",
+    "cli",
+    "heft",
+    "enterprise-portal"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ShivenPandit/global-spfx.git"
+  },
+  "license": "MIT"
+}
