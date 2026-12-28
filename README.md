@@ -46,12 +46,13 @@ global-spfx doctor
 
 > **Note:** A future npm package (`npx create-global-spfx MyProject`) is configured in `package.json`, but is **not yet published to npm**.
 
-## Supported Templates
+## Supported Template
 
-| Template | Status | Stack |
-| :--- | :--- | :--- |
-| `spfx-1.24.2` | **Default** | SPFx `1.24.2`, React `18.3.1` (`createRoot`), TypeScript `5.8.3`, Heft `1.3.2`, ESLint `9.37.0` (flat config), Tailwind CSS `3` |
-| `spfx-1.22.2` | Compatibility | SPFx `1.22.2`, React `17.0.1` (`ReactDom.render`), TypeScript `5.8.3`, Heft `1.1.2`, ESLint `8.57.1`, Tailwind CSS `3` |
+| Template | Stack |
+| :--- | :--- |
+| `spfx-1.24.2` *(default)* | SPFx `1.24.2`, React `18.3.1` (`createRoot`), TypeScript `5.8.3`, Heft `1.3.2`, ESLint `9.37.0` (flat config), Tailwind CSS `3` |
+
+> This toolkit is intentionally focused on creating **new** SPFx `1.24.2` projects. The earlier legacy `spfx-1.22.2` template and existing-project `migrate` command are archived in Git tag `archive/v2.0.0-full`.
 
 ## Creating Projects
 
@@ -68,9 +69,6 @@ global-spfx create MyPortal --portal --yes
 # Enterprise Portal + PnPjs + Microsoft Teams support
 global-spfx create MyPortal --portal --pnp --teams --yes
 
-# Legacy SPFx 1.22.2 compatibility template
-global-spfx create LegacyApp --template spfx-1.22.2 --yes
-
 # 100% Offline creation from cached pnpm-store (never downloads)
 global-spfx create OfflineApp --portal --offline --yes
 ```
@@ -79,7 +77,7 @@ global-spfx create OfflineApp --portal --offline --yes
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
-| `--template <id>` | `spfx-1.24.2` | Template ID (`spfx-1.24.2` or `spfx-1.22.2`) |
+| `--template <id>` | `spfx-1.24.2` | Template ID (`spfx-1.24.2`) |
 | `--portal` | `false` | Enables `portalMode`, `hideChrome`, `fullscreen`, and `setDocumentTitle` |
 | `--pnp` | `false` | Adds `@pnp/sp`, `@pnp/logging`, `@pnp/queryable` and `pnpConfig.ts` |
 | `--hide-chrome` | `false` | Hides native SharePoint header, suite bar, nav, comments, and footer |
@@ -108,9 +106,8 @@ No PnPjs required; all files live inside each generated project's `src/webparts/
 
 | Command | Description |
 | :--- | :--- |
-| `global-spfx create <ProjectName>` | Scaffold a new SPFx project in the current directory |
-| `global-spfx add common-services` | Safely add reusable SharePoint services to an existing project (`--dry-run`, `--force`) |
-| `global-spfx migrate` | Safely migrate an existing npm SPFx project to pnpm (`--dry-run`, `--no-install`, `--skip-build`) |
+| `global-spfx create <ProjectName>` | Scaffold a new SPFx `1.24.2` project in the current directory |
+| `global-spfx add common-services` | Add or refresh reusable SharePoint services in an SPFx project (`--dry-run`, `--force`) |
 | `global-spfx dev` | Start Tailwind CSS watcher and Heft dev server together (single terminal) |
 | `global-spfx build` | Regenerate Tailwind CSS, run TypeScript + ESLint + Jest + Heft build, print `.sppkg` path & size |
 | `global-spfx install` | Run `pnpm install` using the shared `pnpm-store` |
@@ -143,21 +140,6 @@ pnpm run build           # Regenerates Tailwind CSS, runs tests, packages .sppkg
 
 Output package: `sharepoint/solution/<project-slug>.sppkg`.
 
-## Migrating Existing npm Projects
-
-Always run a dry run first:
-
-```powershell
-cd D:\Path\To\ExistingProject
-global-spfx migrate --dry-run
-global-spfx migrate
-```
-
-- Creates a timestamped backup in `.global-spfx-backup/<timestamp>/` with a `manifest.json` tracking backed-up and newly created files.
-- Converts npm `overrides` / yarn `resolutions` into `pnpm-workspace.yaml` with `nodeLinker: hoisted`, `autoInstallPeers`, `strictPeerDependencies`, `onlyBuiltDependencies`, and `allowBuilds` (pnpm v12+).
-- Never upgrades the project's SPFx version or rewrites business logic.
-- **Risks:** Under pnpm's strict dependency resolution, previously undeclared direct imports (such as `@microsoft/sp-http` or `@types/jest`) or floating `webpack` ranges may surface and need explicit declarations.
-
 ## Offline Usage
 
 Once dependencies are cached in `pnpm-store`, pass `--offline` to create projects without network access:
@@ -178,17 +160,16 @@ If any package is missing from the cache, `global-spfx` fails clearly instead of
 ## Verified Test Results vs Unverified Live Items
 
 ### Locally Verified
-- `spfx-1.24.2` & `spfx-1.22.2` scaffolding, unique GUIDs, Tailwind scoping (Preflight disabled), offline creation (`100%` cache reuse), clean independent checkout (`pnpm install --frozen-lockfile && pnpm run build` without `global-spfx` on `PATH`).
-- **14/14 Jest unit tests** passing on both `spfx-1.24.2` (Jest 30) and `spfx-1.22.2` (Jest 29).
+- `spfx-1.24.2` scaffolding, unique GUIDs, Tailwind scoping (Preflight disabled), offline creation (`100%` cache reuse), clean independent checkout (`pnpm install --frozen-lockfile && pnpm run build` without `global-spfx` on `PATH`).
+- **14/14 Jest 30 unit tests** passing on `spfx-1.24.2`.
 - Valid `.sppkg` generation on standard, `--portal`, `--pnp`, and `--teams` builds.
-- `global-spfx migrate` verified on isolated copies of real production apps with byte-for-byte SHA256 rollback verification.
 - `global-spfx add common-services --dry-run` verified to preserve existing customized files.
 
 ### Not Yet Verified Live
 - Uploading and activating `.sppkg` packages in a live **SharePoint Tenant App Catalog**.
 - Runtime visual behavior of `SharePointLayoutService` (chrome hiding, fullscreen canvas, `DisplayMode.Edit` preservation, Fluent UI dialogs/callouts/People Picker, and `onDispose()` style restoration) inside a live SharePoint Modern Page.
 - Publishing `create-global-spfx` to npm (not published).
-- Transitive moderate advisories in `@rushstack/node-core-library` (`ajv` in `1.22.2`, `semver` in `1.22.2` & `1.24.2`) are build-time tooling only and left un-forced to preserve official SPFx rig compatibility.
+- Transitive moderate advisory in `@rushstack/node-core-library` (`semver`) is build-time tooling only and left un-forced to preserve official SPFx rig compatibility.
 
 ## License
 

@@ -25,7 +25,7 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
 $nodeVerRaw = (node -v).Trim().TrimStart("v")
 $nodeVer = [Version]$nodeVerRaw
 if ($nodeVer -lt [Version]"22.14.0") {
-  Write-Warning "Detected Node.js v$nodeVerRaw. SPFx 1.22+/1.24+ recommends Node.js >= 22.14.0."
+  Write-Warning "Detected Node.js v$nodeVerRaw. SPFx 1.24.2 recommends Node.js >= 22.14.0."
 } else {
   Write-Host "[OK] Node.js v$nodeVerRaw" -ForegroundColor Green
 }

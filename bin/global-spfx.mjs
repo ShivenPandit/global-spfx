@@ -2,7 +2,7 @@
 /**
  * Global SPFx CLI v2.0.0
  * Zero-dependency Node.js (ESM) CLI for scaffolding, developing, building,
- * migrating, and maintaining SharePoint Framework (SPFx) projects with a shared pnpm store.
+ * and maintaining new SharePoint Framework (SPFx) projects with a shared pnpm store.
  */
 
 import fs from "node:fs";
@@ -113,7 +113,6 @@ function parseFlags(args) {
     teams: false,
     offline: false,
     dryRun: false,
-    skipBuild: false,
     force: false,
     yes: false,
     noInstall: false
@@ -129,7 +128,6 @@ function parseFlags(args) {
     else if (arg === "--teams") flags.teams = true;
     else if (arg === "--offline") flags.offline = true;
     else if (arg === "--dry-run") flags.dryRun = true;
-    else if (arg === "--skip-build") flags.skipBuild = true;
     else if (arg === "--force") flags.force = true;
     else if (arg === "--yes" || arg === "-y") flags.yes = true;
     else if (arg === "--no-install") flags.noInstall = true;
@@ -218,8 +216,7 @@ function copyAndRenderTemplate(srcDir, destDir, tokens, templateRoot) {
       if (
         TEXT_EXTENSIONS.has(ext) ||
         base === ".npmrc" ||
-        base === ".gitignore" ||
-        base === ".eslintrc.js"
+        base === ".gitignore"
       ) {
         const raw = fs.readFileSync(srcPath, "utf8");
         fs.writeFileSync(destPath, applyTokens(raw, tokens), "utf8");
@@ -238,7 +235,6 @@ function applyOptionalFeatures(targetDir, templateDir, meta, tokens, options) {
   const wpDir = path.join(targetDir, "src", "webparts", slug);
   const wpFile = path.join(wpDir, `${projectName}WebPart.ts`);
   const pkgPath = path.join(targetDir, "package.json");
-  const isModular = !!meta?.modularArchitecture;
 
   const imports = [];
   const fields = [];
@@ -279,95 +275,26 @@ export function getSP(context?: WebPartContext): SPFI {
   return _sp;
 }
 `;
-    const pnpPath = isModular
-      ? path.join(wpDir, "services", "pnpConfig.ts")
-      : path.join(wpDir, "pnpConfig.ts");
+    const pnpPath = path.join(wpDir, "services", "pnpConfig.ts");
     fs.mkdirSync(path.dirname(pnpPath), { recursive: true });
     fs.writeFileSync(pnpPath, pnpHelper, "utf8");
-    imports.push(
-      isModular
-        ? `import { getSP } from "./services/pnpConfig";`
-        : `import { getSP } from "./pnpConfig";`
-    );
+    imports.push(`import { getSP } from "./services/pnpConfig";`);
     onInitLines.push(`    getSP(this.context);`);
   }
 
-  // 2. Modular templates (spfx-1.24.2+): configure PortalConfig.ts directly
-  if (isModular) {
-    const portalCfgPath = path.join(wpDir, "config", "PortalConfig.ts");
-    if (fs.existsSync(portalCfgPath)) {
-      let cfg = fs.readFileSync(portalCfgPath, "utf8");
-      cfg = cfg
-        .replace(/portalMode:\s*(true|false)/, `portalMode: ${options.portal}`)
-        .replace(/hideChrome:\s*(true|false)/, `hideChrome: ${options.hideChrome}`)
-        .replace(/fullscreen:\s*(true|false)/, `fullscreen: ${options.fullscreen}`)
-        .replace(
-          /setDocumentTitle:\s*(true|false)/,
-          `setDocumentTitle: ${options.portal}`
-        );
-      fs.writeFileSync(portalCfgPath, cfg, "utf8");
-    }
-  } else if (options.hideChrome || options.fullscreen || options.portal) {
-    // Legacy templates (spfx-1.22.2): generate chromeUtils.ts
-    const hideChrome = options.hideChrome || options.portal;
-    const fullscreen = options.fullscreen || options.portal;
-    const chromeLines = [
-      `export interface IChromeHandle {`,
-      `  dispose: () => void;`,
-      `}`,
-      ``,
-      `export function applyPageLayoutOptions(rootElement: HTMLElement): IChromeHandle {`,
-      `  const styleEl = document.createElement("style");`,
-      `  styleEl.setAttribute("data-spfx-layout", "${slug}");`
-    ];
-    const cssBlocks = [];
-    if (hideChrome) {
-      cssBlocks.push(`    #spLeftNav,
-    #SuiteNavWrapper,
-    #CommentsWrapper,
-    #sp-appBar,
-    div[data-automation-id="pageHeader"],
-    div[data-automation-id="SiteHeader"],
-    div[data-automation-id="MegaFooter"],
-    div[data-automation-id="SimpleFooter"],
-    div[data-automation-id="gradientBox"],
-    div[data-automation-id="LeftNavGroups"] {
-      display: none !important;
-    }`);
-    }
-    if (fullscreen) {
-      cssBlocks.push(`    .CanvasZone,
-    .CanvasSection,
-    .ControlZone,
-    div[data-automation-id="CanvasZone"],
-    div[data-automation-id="CanvasSection"],
-    div[data-automation-id="contentScrollRegion"] > div {
-      max-width: 100% !important;
-      width: 100% !important;
-      padding: 0 !important;
-      margin: 0 !important;
-    }`);
-    }
-    chromeLines.push(`  styleEl.textContent = \`\n${cssBlocks.join("\n\n")}\n  \`;`);
-    chromeLines.push(`  document.head.appendChild(styleEl);`);
-    if (fullscreen) {
-      chromeLines.push(`  rootElement.style.width = "100%";`);
-      chromeLines.push(`  rootElement.style.minHeight = "100vh";`);
-    }
-    chromeLines.push(`  return {`);
-    chromeLines.push(`    dispose: () => {`);
-    chromeLines.push(`      if (styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);`);
-    chromeLines.push(`    }`);
-    chromeLines.push(`  };`);
-    chromeLines.push(`}`);
-
-    fs.writeFileSync(path.join(wpDir, "chromeUtils.ts"), chromeLines.join("\n") + "\n", "utf8");
-    imports.push(`import { applyPageLayoutOptions, type IChromeHandle } from "./chromeUtils";`);
-    fields.push(`  private _chromeHandle: IChromeHandle | undefined;`);
-    onInitLines.push(`    this._chromeHandle = applyPageLayoutOptions(this.domElement);`);
-    onDisposeLines.push(
-      `    if (this._chromeHandle) {\n      this._chromeHandle.dispose();\n      this._chromeHandle = undefined;\n    }`
-    );
+  // 2. Configure PortalConfig.ts directly
+  const portalCfgPath = path.join(wpDir, "config", "PortalConfig.ts");
+  if (fs.existsSync(portalCfgPath)) {
+    let cfg = fs.readFileSync(portalCfgPath, "utf8");
+    cfg = cfg
+      .replace(/portalMode:\s*(true|false)/, `portalMode: ${options.portal}`)
+      .replace(/hideChrome:\s*(true|false)/, `hideChrome: ${options.hideChrome}`)
+      .replace(/fullscreen:\s*(true|false)/, `fullscreen: ${options.fullscreen}`)
+      .replace(
+        /setDocumentTitle:\s*(true|false)/,
+        `setDocumentTitle: ${options.portal}`
+      );
+    fs.writeFileSync(portalCfgPath, cfg, "utf8");
   }
 
   // 3. Optional Teams assets (for templates with _optional/teams/)
@@ -618,221 +545,6 @@ async function cmdCreate(rawArgs) {
   console.log("");
 }
 
-function cmdMigrate(rawArgs) {
-  const { flags } = parseFlags(rawArgs);
-  const cwd = process.cwd();
-  assertInSpfxProject(cwd);
-
-  const pkgPath = path.join(cwd, "package.json");
-  const yoPath = path.join(cwd, ".yo-rc.json");
-  const lockPath = path.join(cwd, "package-lock.json");
-  const npmrcPath = path.join(cwd, ".npmrc");
-  const workspacePath = path.join(cwd, "pnpm-workspace.yaml");
-
-  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
-  const yo = JSON.parse(fs.readFileSync(yoPath, "utf8"));
-  const gen = yo["@microsoft/generator-sharepoint"] || {};
-  const spfxDepVersion =
-    pkg.dependencies?.["@microsoft/sp-core-library"] ||
-    pkg.dependencies?.["@microsoft/sp-webpart-base"] ||
-    "unknown";
-
-  console.log(`${c.bold}Global SPFx Migration Analyzer${c.reset}\n`);
-  logInfo(`Project directory:   ${cwd}`);
-  logInfo(`Package name:        ${pkg.name || "(unnamed)"}`);
-  logInfo(`.yo-rc.json version: ${gen.version || "unknown"}`);
-  logInfo(`SPFx package ver:    ${spfxDepVersion}`);
-  logInfo(`Has package-lock:    ${fs.existsSync(lockPath) ? "yes" : "no"}`);
-  logInfo(`Has .npmrc:          ${fs.existsSync(npmrcPath) ? "yes" : "no"}`);
-  logInfo(`Has pnpm-workspace:  ${fs.existsSync(workspacePath) ? "yes" : "no"}`);
-
-  if (gen.version && spfxDepVersion !== "unknown" && !spfxDepVersion.includes(gen.version)) {
-    logWarn(
-      `Version mismatch detected: .yo-rc.json says "${gen.version}", package.json uses "${spfxDepVersion}". Existing versions will be preserved.`
-    );
-  }
-
-  const npmOverrides = { ...(pkg.overrides || {}), ...(pkg.resolutions || {}) };
-  const overrideKeys = Object.keys(npmOverrides);
-  if (overrideKeys.length > 0) {
-    logInfo(`Detected npm/yarn overrides to migrate: ${overrideKeys.join(", ")}`);
-  }
-
-  warnIfCrossDrive(cwd);
-
-  const plannedActions = [
-    `Create backup of affected config files in .global-spfx-backup/<timestamp>/`,
-    `Write .npmrc with node-linker=hoisted, auto-install-peers=true, strict-peer-dependencies=false`,
-    `Write pnpm-workspace.yaml with converted overrides (${overrideKeys.length}) and onlyBuiltDependencies allowlist`
-  ];
-  if (fs.existsSync(lockPath)) {
-    plannedActions.push(`Back up and remove package-lock.json after copying into backup folder`);
-  }
-  if (!flags.noInstall) {
-    plannedActions.push(`Run pnpm install backed by ${SHARED_STORE_DIR} (preserving existing dependency versions)`);
-  }
-  if (!flags.skipBuild && !flags.noInstall) {
-    plannedActions.push(`Validate production build with pnpm run build`);
-  }
-
-  console.log(`\n${c.bold}Migration Plan:${c.reset}`);
-  for (const step of plannedActions) {
-    console.log(`  - ${step}`);
-  }
-
-  if (flags.dryRun) {
-    console.log("");
-    logOk("Dry run complete — no files were modified.");
-    return;
-  }
-
-  // Backup existing config files + track newly created files
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const backupDir = path.join(cwd, ".global-spfx-backup", stamp);
-  fs.mkdirSync(backupDir, { recursive: true });
-  const backedUp = [];
-  const created = [];
-  for (const file of [pkgPath, lockPath, npmrcPath, workspacePath, path.join(cwd, "pnpm-lock.yaml")]) {
-    const base = path.basename(file);
-    if (fs.existsSync(file)) {
-      fs.copyFileSync(file, path.join(backupDir, base));
-      backedUp.push(base);
-    } else if (base === ".npmrc" || base === "pnpm-workspace.yaml" || base === "pnpm-lock.yaml") {
-      created.push(base);
-    }
-  }
-  fs.writeFileSync(
-    path.join(backupDir, "manifest.json"),
-    JSON.stringify({ timestamp: stamp, backedUp, created }, null, 2) + "\n",
-    "utf8"
-  );
-  logOk(`Backed up existing config files to ${backupDir}`);
-
-  // Warn if sass.json excludes tailwind.generated.css (breaks clean builds)
-  const sassJsonPath = path.join(cwd, "config", "sass.json");
-  if (fs.existsSync(sassJsonPath)) {
-    const sassRaw = fs.readFileSync(sassJsonPath, "utf8");
-    if (sassRaw.includes("tailwind.generated.css")) {
-      logWarn(
-        `config/sass.json excludes "tailwind.generated.css". Clean builds may fail with "Can't resolve '../../tailwind.generated.css'" unless .css is handled by Heft.`
-      );
-    }
-  }
-
-  // Write .npmrc
-  const npmrcContent = `node-linker=hoisted\nauto-install-peers=true\nstrict-peer-dependencies=false\n`;
-  fs.writeFileSync(npmrcPath, npmrcContent, "utf8");
-  logOk("Wrote .npmrc (node-linker=hoisted)");
-
-  // Write pnpm-workspace.yaml
-  const yamlLines = [
-    "packages:",
-    '  - "."',
-    "",
-    "nodeLinker: hoisted",
-    "autoInstallPeers: true",
-    "strictPeerDependencies: false",
-    ""
-  ];
-  if (overrideKeys.length > 0) {
-    yamlLines.push("overrides:");
-    for (const [k, v] of Object.entries(npmOverrides)) {
-      yamlLines.push(`  "${k}": "${String(v)}"`);
-    }
-    yamlLines.push("");
-  }
-  yamlLines.push(
-    "onlyBuiltDependencies:",
-    "  - esbuild",
-    "  - core-js",
-    "",
-    "allowBuilds:",
-    "  esbuild: true",
-    "  core-js: true",
-    ""
-  );
-  fs.writeFileSync(workspacePath, yamlLines.join("\n"), "utf8");
-  logOk("Wrote pnpm-workspace.yaml");
-
-  // Remove package-lock.json only after backup
-  if (fs.existsSync(lockPath)) {
-    fs.unlinkSync(lockPath);
-    logOk("Removed package-lock.json (preserved in backup)");
-  }
-
-  let depsStatus = "SKIPPED";
-  let buildStatusLabel = "SKIPPED";
-  let buildExit = 0;
-
-  if (!flags.noInstall) {
-    console.log("");
-    logInfo("Running pnpm install...");
-    const installStatus = runSync(PNPM_CMD, ["install"], cwd);
-    if (installStatus !== 0) {
-      depsStatus = `FAILED (exit ${installStatus})`;
-      logErr(`pnpm install failed (exit code ${installStatus}).`);
-      console.log(`\n${c.bold}Migration Status:${c.reset}`);
-      console.log(`  Migration config: ${c.green}COMPLETED${c.reset}`);
-      console.log(`  Dependencies:     ${c.red}${depsStatus}${c.reset}`);
-      console.log(`  Production build: ${c.dim}NOT RUN${c.reset}`);
-      console.log(`  Project ready:    ${c.red}NO${c.reset}`);
-      console.log(`\n${c.bold}Rollback Instructions:${c.reset}`);
-      console.log(`  1. Copy backed-up files from: ${backupDir}`);
-      console.log(`     back into: ${cwd}`);
-      if (created.length > 0) {
-        console.log(`  2. Remove newly created files: ${created.join(", ")}`);
-      }
-      console.log(`  3. Run: npm install\n`);
-      process.exit(installStatus);
-    }
-    depsStatus = "INSTALLED";
-    logOk("pnpm install completed using shared store.");
-  }
-
-  if (!flags.skipBuild && !flags.noInstall) {
-    console.log("");
-    logInfo("Validating production build (pnpm run build)...");
-    buildExit = runSync(PNPM_CMD, ["run", "build"], cwd);
-    if (buildExit !== 0) {
-      buildStatusLabel = `FAILED (exit ${buildExit})`;
-      logErr(`Production build failed with exit code ${buildExit}.`);
-    } else {
-      buildStatusLabel = "PASSED";
-      logOk("Production build validation passed.");
-    }
-  }
-
-  const isReady = depsStatus !== "FAILED" && buildExit === 0 && (flags.skipBuild || flags.noInstall ? false : true);
-  console.log(`\n${c.bold}Migration Status:${c.reset}`);
-  console.log(`  Migration config: ${c.green}COMPLETED${c.reset}`);
-  console.log(`  Dependencies:     ${depsStatus === "INSTALLED" ? c.green : c.yellow}${depsStatus}${c.reset}`);
-  console.log(
-    `  Production build: ${
-      buildStatusLabel === "PASSED"
-        ? c.green
-        : buildStatusLabel.startsWith("FAILED")
-          ? c.red
-          : c.yellow
-    }${buildStatusLabel}${c.reset}`
-  );
-  console.log(
-    `  Project ready:    ${isReady ? `${c.green}YES${c.reset}` : `${c.red}NO${c.reset}`}`
-  );
-
-  console.log(`\n${c.bold}Rollback Instructions:${c.reset}`);
-  console.log(`  1. Copy backed-up files (${backedUp.join(", ")}) from: ${backupDir}`);
-  console.log(`     back into: ${cwd}`);
-  if (created.length > 0) {
-    console.log(`  2. Remove newly created files: ${created.join(", ")}`);
-  }
-  console.log(`  3. Run: npm install`);
-  console.log("");
-
-  if (buildExit !== 0) {
-    process.exit(buildExit);
-  }
-}
-
 function cmdDev() {
   const cwd = process.cwd();
   assertInSpfxProject(cwd);
@@ -995,7 +707,7 @@ function cmdDoctor() {
   if (nodeMajor >= 22) {
     logOk(`Node.js: v${process.versions.node}`);
   } else {
-    logWarn(`Node.js: v${process.versions.node} (SPFx 1.22+/1.24+ recommends Node.js >= 22.14.0)`);
+    logWarn(`Node.js: v${process.versions.node} (SPFx 1.24.2 recommends Node.js >= 22.14.0)`);
   }
 
   const pnpmVerRes = spawnSync(PNPM_CMD, ["-v"], { encoding: "utf8", shell: IS_WIN });
@@ -1144,9 +856,8 @@ ${c.bold}Usage:${c.reset}
   global-spfx <command> [options]
 
 ${c.bold}Commands:${c.reset}
-  create <ProjectName>   Create a new SPFx project in the current directory
-  add common-services    Safely add reusable SharePoint services to an existing project
-  migrate                Safely migrate an existing npm SPFx project to pnpm (shared store)
+  create <ProjectName>   Create a new SPFx 1.24.2 project in the current directory
+  add common-services    Add or refresh reusable SharePoint services in an SPFx project
   dev                    Start Tailwind CSS watcher and Heft dev server together
   build                  Run production build and display generated .sppkg path
   install                Run pnpm install using the shared store
@@ -1167,11 +878,6 @@ ${c.bold}Create Options:${c.reset}
 ${c.bold}Add Options:${c.reset}
   --dry-run              Preview files to create/skip without modifying the project
   --force                Overwrite existing files (default: preserve existing files)
-
-${c.bold}Migrate Options:${c.reset}
-  --dry-run              Analyze project and show migration plan without modifying files
-  --no-install           Update config files only without running pnpm install
-  --skip-build           Skip production build validation after migration
 
 ${c.bold}Global Flags:${c.reset}
   --help, -h             Show this help message
@@ -1200,9 +906,6 @@ async function main() {
       break;
     case "add":
       cmdAdd(args.slice(1));
-      break;
-    case "migrate":
-      cmdMigrate(args.slice(1));
       break;
     case "dev":
       cmdDev();
