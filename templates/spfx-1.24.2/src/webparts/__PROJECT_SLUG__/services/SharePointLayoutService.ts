@@ -49,12 +49,18 @@ const CANVAS_SELECTORS = [
   ".SPCanvas",
   ".SPCanvas-canvas",
   ".CanvasZone",
+  ".CanvasZoneContainer",
   ".CanvasZoneSectionContainer",
   ".CanvasSection",
   ".ControlZone",
+  ".ControlZoneEmphasisBackground",
+  ".sp-pageLayout-content",
+  'div[data-automation-id="Canvas"]',
+  'div[data-automation-id="CanvasLayout"]',
   'div[data-automation-id="CanvasZone"]',
   'div[data-automation-id="CanvasSection"]',
-  'div[data-automation-id="CanvasControl"]'
+  'div[data-automation-id="CanvasControl"]',
+  'div[data-automation-id="page-content"]'
 ];
 
 function buildLayoutCss(config: IPortalConfig): string {
@@ -73,13 +79,27 @@ ${CHROME_SELECTORS.join(",\n")} {
   }
 
   if (config.fullscreen || config.portalMode) {
+    const portalPinBlock = config.portalMode
+      ? `
+body[data-spfx-portal-active="${config.cssRootClass}"] .${config.cssRootClass} {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}`
+      : "";
+
     blocks.push(`
 html,
 body {
-  overflow-x: hidden !important;
-  overflow-y: auto !important;
+  overflow: hidden !important;
   margin: 0 !important;
   padding: 0 !important;
+  height: 100% !important;
+  width: 100% !important;
 }
 
 div[data-automation-id="contentScrollRegion"],
@@ -91,8 +111,11 @@ div[data-automation-id="contentScrollRegion"],
   overflow-y: auto !important;
   margin: 0 !important;
   padding: 0 !important;
+  top: 0 !important;
   max-width: 100% !important;
   width: 100% !important;
+  min-height: 0 !important;
+  border: 0 !important;
 }
 
 ${CANVAS_SELECTORS.join(",\n")} {
@@ -100,8 +123,11 @@ ${CANVAS_SELECTORS.join(",\n")} {
   width: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
+  min-height: 0 !important;
+  border: 0 !important;
   box-sizing: border-box !important;
 }
+${portalPinBlock}
 
 /* Keep Fluent UI dialogs, dropdowns, callouts, and People Picker portals cleanly rendered */
 .ms-Layer,
@@ -184,10 +210,11 @@ export function applySharePointLayout(
     }
 
     if (config.fullscreen || config.portalMode) {
+      document.body.setAttribute("data-spfx-portal-active", key);
       recordAndSetStyle(
         state,
         rootElement,
-        `${rootElement.getAttribute("style") || ""}; width: 100%; max-width: 100%; min-height: 100vh; box-sizing: border-box;`
+        `${rootElement.getAttribute("style") || ""}; width: 100%; max-width: 100%; margin: 0; padding: 0; box-sizing: border-box;`
       );
     }
 
@@ -275,6 +302,9 @@ export function applySharePointLayout(
         current.originalTitle = undefined;
       }
 
+      if (document.body.getAttribute("data-spfx-portal-active") === key) {
+        document.body.removeAttribute("data-spfx-portal-active");
+      }
       activeLayouts.delete(key);
     }
   };

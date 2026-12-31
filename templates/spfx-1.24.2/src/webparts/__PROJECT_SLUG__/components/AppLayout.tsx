@@ -15,7 +15,14 @@ export interface IAppLayoutProps {
 }
 
 function getInitials(name: string): string {
-  const parts = (name || "U").trim().split(/\s+/).filter(Boolean);
+  const cleaned = (name || "U").replace(/\([^)]*\)/g, " ").trim();
+  const parts = cleaned
+    .split(/\s+/)
+    .map((part) => part.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, ""))
+    .filter(Boolean);
+  if (parts.length === 0) {
+    return "U";
+  }
   if (parts.length === 1) {
     return parts[0].slice(0, 2).toUpperCase();
   }
